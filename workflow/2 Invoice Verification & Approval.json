@@ -1,0 +1,388 @@
+{
+  "name": "2 Invoice Verification & Approval",
+  "nodes": [
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "invoices",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.body.invoice_id }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        224,
+        0
+      ],
+      "id": "512f4642-088f-43fd-a025-b7a2be8df1df",
+      "name": "Get Invoice from Supabase.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "Ol7NxXqsKQlloPj8",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "6329b1bc-9b4b-4ed0-85ad-a792b6bfcb0b",
+              "leftValue": "={{ $json.is_valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        672,
+        0
+      ],
+      "id": "83d37ce4-a314-4fa7-9b30-19a0a614b2b1",
+      "name": "Check Approval Validation."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "fac9e958-0a3f-45e7-94e3-38ee2b46895e",
+              "leftValue": "={{ $json.decision }}",
+              "rightValue": "approved",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        944,
+        -160
+      ],
+      "id": "af429ab1-c9d8-4e32-bd16-6675fcfddac1",
+      "name": "Check Approval Decision."
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "invoices",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.invoice_id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "approval_status",
+              "fieldValue": "approved"
+            },
+            {
+              "fieldId": "reviewer",
+              "fieldValue": "={{ $json.reviewer }}"
+            },
+            {
+              "fieldId": "review_note",
+              "fieldValue": "={{ $json.review_note }}"
+            },
+            {
+              "fieldId": "reviewed_at",
+              "fieldValue": "={{ $now }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1168,
+        -288
+      ],
+      "id": "974c88f0-4dfe-4efb-8f2d-2590d0e914b6",
+      "name": "Update Invoice - Approved.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "Ol7NxXqsKQlloPj8",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "invoices",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.invoice_id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "approval_status",
+              "fieldValue": "rejectd"
+            },
+            {
+              "fieldId": "reviewer",
+              "fieldValue": "={{ $json.reviewer }}"
+            },
+            {
+              "fieldId": "review_note",
+              "fieldValue": "={{ $json.review_note }}"
+            },
+            {
+              "fieldId": "reviewed_at",
+              "fieldValue": "={{ $now }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1168,
+        -16
+      ],
+      "id": "336f23e6-633a-4cc5-ad06-800d2f75bdb5",
+      "name": "Update Invoice - Rejected.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "Ol7NxXqsKQlloPj8",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{\n  {\n    \"success\": true,\n    \"message\": \"Invoice approved successfully\",\n    \"approval_status\": \"approved\",\n    \"invoice_id\": $(\"Verify Approval Request\").first().json.invoice_id\n  }\n}}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1392,
+        -288
+      ],
+      "id": "707f036b-b1bd-40c0-9948-e7f969737a63",
+      "name": "Respond - Invoice Approved."
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst invoice = $json;\n\n// Ambil permintaan dari Webhook\nconst request = $(\"Invoice Approval Webhook\").first().json.body || {};\n\nconst errors = [];\n\nif (!invoice.id) {\n  errors.push(\"Invoice not found\");\n}\n\nif (![\"approved\", \"rejected\"].includes(request.decision)) {\n  errors.push(\"Invalid approval decision\");\n}\n\nif (invoice.approval_status !== \"pending_review\") {\n  errors.push(\"Invoice is not awaiting approval\");\n}\n\nreturn [\n  {\n    json: {\n      invoice_id: invoice.id || null,\n      invoice_number: invoice.invoice_number || null,\n      current_status: invoice.approval_status || null,\n      decision: request.decision || null,\n      reviewer: request.reviewer || null,\n      review_note: request.review_note || null,\n      is_valid: errors.length === 0,\n      errors\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "557c0912-7cca-4e52-b9ff-8fa04f4d20aa",
+      "name": "Verify Approval Request"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{\n  {\n    \"success\": true,\n    \"message\": \"Invoice rejected successfully\",\n    \"approval_status\": \"rejected\",\n    \"invoice_id\": $(\"Verify Approval Request\").first().json.invoice_id\n  }\n}}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1424,
+        -16
+      ],
+      "id": "9e9a780e-2b43-47fb-92f3-d37a15399184",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{\n  {\n    \"success\": false,\n    \"message\": \"Approval request is invalid\",\n    \"errors\": $(\"Verify Approval Request\").first().json.errors\n  }\n}}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        896,
+        96
+      ],
+      "id": "66aac8d3-56a3-4679-849a-8ae4d78e282b",
+      "name": "Respond to Webhook1"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "intellidocs-approval",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "636e25d6-8f32-4b5e-be20-29512542205e",
+      "name": "Invoice Approval Webhook",
+      "webhookId": "d88c0188-4a06-489b-bda0-3a8997fc012d"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Get Invoice from Supabase.": {
+      "main": [
+        [
+          {
+            "node": "Verify Approval Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Approval Validation.": {
+      "main": [
+        [
+          {
+            "node": "Check Approval Decision.",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Approval Decision.": {
+      "main": [
+        [
+          {
+            "node": "Update Invoice - Approved.",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Invoice - Rejected.",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Invoice - Approved.": {
+      "main": [
+        [
+          {
+            "node": "Respond - Invoice Approved.",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Approval Request": {
+      "main": [
+        [
+          {
+            "node": "Check Approval Validation.",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Invoice - Rejected.": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invoice Approval Webhook": {
+      "main": [
+        [
+          {
+            "node": "Get Invoice from Supabase.",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "ab9d579b-5d9b-4b12-abc7-3be9054634fa",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "172a0db975c2a3e5ba6f37a4058f12a10a25f7fcae46a3857435de7425aa8ab8"
+  },
+  "nodeGroups": [],
+  "id": "QuiIWccxct9mgw4t",
+  "tags": []
+}

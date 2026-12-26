@@ -1,0 +1,164 @@
+{
+  "name": "3 Finance Notification & Reporting",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "\tintellidocs-finance-notification",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "36c26e02-8ce6-4841-bebe-84e7aef274ff",
+      "name": "Webhook",
+      "webhookId": "a4a2fc6e-a082-4824-ac42-f9e43c4ad06f"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst body = $json.body || $json;\n\nreturn [\n  {\n    json: {\n      invoice_id: body.invoice_id || null,\n      invoice_number: body.invoice_number || \"UNKNOWN\",\n      supplier: body.supplier || \"Unknown Supplier\",\n      total_amount: Number(body.total_amount || 0),\n      currency: body.currency || \"IDR\",\n      approval_status: body.approval_status || \"pending_review\",\n      reviewer: body.reviewer || \"System\",\n      review_note: body.review_note || \"\",\n      notification_type: \"invoice_status_update\",\n      received_at: new Date().toISOString()\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "f881fc97-ab16-40b3-ab25-3b91a2da3aca",
+      "name": "Normalize Notification Data"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst invoice = $json;\n\nlet message;\n\nif (invoice.approval_status === \"approved\") {\n  message = \"INVOICE APPROVED\\n\\n\";\n} else if (invoice.approval_status === \"rejected\") {\n  message = \"INVOICE REJECTED\\n\\n\";\n} else {\n  message = \"INVOICE STATUS UPDATE\\n\\n\";\n}\n\nmessage +=\n  `Invoice Number: ${invoice.invoice_number}\\n` +\n  `Supplier: ${invoice.supplier}\\n` +\n  `Total Amount: ${invoice.currency} ${invoice.total_amount.toLocaleString(\"id-ID\")}\\n` +\n  `Approval Status: ${invoice.approval_status}\\n` +\n  `Reviewer: ${invoice.reviewer}\\n` +\n  `Review Note: ${invoice.review_note || \"No additional note\"}\\n` +\n  `Received At: ${invoice.received_at}`;\n\nreturn [\n  {\n    json: {\n      ...invoice,\n      alert_message: message,\n      notification_status: \"prepared\"\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "c51b7b1b-a929-475d-978a-491f13094d17",
+      "name": "Prepare Finance Notification"
+    },
+    {
+      "parameters": {
+        "tableId": "invoice_notifications",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "invoice_id",
+              "fieldValue": "={{ $json.invoice_id }}"
+            },
+            {
+              "fieldId": "notification_type",
+              "fieldValue": "={{ $json.notification_type }}"
+            },
+            {
+              "fieldId": "notification_status",
+              "fieldValue": "={{ $json.notification_status }}"
+            },
+            {
+              "fieldId": "alert_message",
+              "fieldValue": "={{ $json.alert_message }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        672,
+        0
+      ],
+      "id": "b7ac9b70-82cb-4a91-b896-e0291eb5b945",
+      "name": "invoice_notifications.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "Ol7NxXqsKQlloPj8",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "=\n{{ \n  JSON.stringify({\n    success: true,\n    message: \"Finance notification logged successfully\",\n    notification_status: \"prepared\",\n    invoice_id: $(\"Prepare Finance Notification\").first().json.invoice_id,\n    invoice_number: $(\"Prepare Finance Notification\").first().json.invoice_number\n  })\n}}\n",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        896,
+        0
+      ],
+      "id": "7a80ebf9-3f7a-4f6e-837a-ec2f90ed6cd1",
+      "name": "Respond - Notification Saved."
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Notification Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Notification Data": {
+      "main": [
+        [
+          {
+            "node": "Prepare Finance Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Finance Notification": {
+      "main": [
+        [
+          {
+            "node": "invoice_notifications.",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "invoice_notifications.": {
+      "main": [
+        [
+          {
+            "node": "Respond - Notification Saved.",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "2987cf5f-0dd0-4922-a3bd-2bec55a9490a",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "172a0db975c2a3e5ba6f37a4058f12a10a25f7fcae46a3857435de7425aa8ab8"
+  },
+  "nodeGroups": [],
+  "id": "pCnPVindUGkl9SSZ",
+  "tags": []
+}

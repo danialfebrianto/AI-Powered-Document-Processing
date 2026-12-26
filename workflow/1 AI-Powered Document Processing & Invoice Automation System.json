@@ -1,0 +1,388 @@
+{
+  "name": "1 AI-Powered Document Processing & Invoice Automation System",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "intellidocs-upload",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "a4006747-2e9d-4fde-b1ac-a992e1424fcb",
+      "name": "Webhook",
+      "webhookId": "813539ad-5f8e-445b-820a-297038e69484"
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "c89fe7ee-e971-47b8-8bdd-bbf77cec5784",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst extractedText = $json.text || \"\";\n\nconst cleanedText = extractedText\n  .replace(/\\r\\n/g, \"\\n\")\n  .replace(/[ \\t]+/g, \" \")\n  .replace(/\\n{3,}/g, \"\\n\\n\")\n  .trim();\n\nreturn [\n  {\n    json: {\n      invoice_text: cleanedText,\n      text_length: cleanedText.length,\n      document_type: \"invoice\"\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "b1dc3076-0a63-41e3-b0fa-dae1cb8d14cf",
+      "name": "Clean & Normalize Invoice Text."
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-6-luna",
+          "mode": "list",
+          "cachedResultName": "GPT-6-LUNA"
+        },
+        "responses": {
+          "values": [
+            {
+              "role": "system",
+              "content": "\nYou are an expert invoice data extraction assistant.\n\nExtract structured information from invoice text.\nNever invent missing information.\nIf a field is unavailable, return null.\nReturn valid JSON only, without Markdown or explanations.\n"
+            },
+            {
+              "content": "=\nAnalyze the following invoice text and extract these fields:\n\n{\n  \"invoice_number\": \"string or null\",\n  \"supplier\": \"string or null\",\n  \"invoice_date\": \"YYYY-MM-DD or null\",\n  \"due_date\": \"YYYY-MM-DD or null\",\n  \"total_amount\": \"number or null\",\n  \"currency\": \"string or null\",\n  \"tax_amount\": \"number or null\",\n  \"payment_status\": \"paid, unpaid, or unknown\"\n}\n\nInvoice text:\n{{ $json.invoice_text }}\n"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.3,
+      "position": [
+        672,
+        0
+      ],
+      "id": "0626916e-0cbd-4c81-97a3-7ca02a46225b",
+      "name": "AI Invoice Data Extraction.",
+      "credentials": {
+        "openAiApi": {
+          "id": "d84NFCL6M7hxFAZn",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst response = $json;\n\nlet aiText =\n  response.message?.content ??\n  response.output?.[0]?.content?.[0]?.text ??\n  response.text ??\n  response.content ??\n  \"\";\n\nif (typeof aiText !== \"string\") {\n  aiText = JSON.stringify(aiText);\n}\n\naiText = aiText\n  .replace(/```json/gi, \"\")\n  .replace(/```/g, \"\")\n  .trim();\n\nlet invoice;\n\ntry {\n  invoice = JSON.parse(aiText);\n} catch (error) {\n  throw new Error(\n    \"AI returned invalid JSON: \" + aiText\n  );\n}\n\nreturn [\n  {\n    json: {\n      ...invoice,\n      ai_extraction_status: \"success\",\n      extracted_at: new Date().toISOString()\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1024,
+        0
+      ],
+      "id": "cb639fd4-8600-4610-900d-23a9689044e4",
+      "name": "Parse AI Invoice JSON."
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst invoice = $json;\n\nconst errors = [];\n\nif (!invoice.invoice_number) {\n  errors.push(\"Invoice number is missing\");\n}\n\nif (!invoice.supplier) {\n  errors.push(\"Supplier name is missing\");\n}\n\nif (!invoice.invoice_date) {\n  errors.push(\"Invoice date is missing\");\n}\n\nif (\n  invoice.total_amount === null ||\n  invoice.total_amount === undefined ||\n  !Number.isFinite(Number(invoice.total_amount)) ||\n  Number(invoice.total_amount) <= 0\n) {\n  errors.push(\"Invalid invoice total amount\");\n}\n\nif (!invoice.currency) {\n  errors.push(\"Currency is missing\");\n}\n\nconst validationStatus =\n  errors.length === 0 ? \"valid\" : \"needs_review\";\n\nreturn [\n  {\n    json: {\n      ...invoice,\n      validation_status: validationStatus,\n      validation_errors: errors,\n      requires_human_review: errors.length > 0\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1248,
+        0
+      ],
+      "id": "52a3b554-2ef1-4720-9af6-a7e6fe0498cf",
+      "name": "Validate Invoice Data."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "32168d6d-68b7-4d35-ac24-3a0f562f6cc7",
+              "leftValue": "={{ $json.validation_status }}",
+              "rightValue": "valid",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1472,
+        0
+      ],
+      "id": "5a9fe7f9-c44d-4673-b562-083228fb1849",
+      "name": "Check Invoice Validation"
+    },
+    {
+      "parameters": {
+        "tableId": "invoices",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "invoice_number",
+              "fieldValue": "={{ $json.invoice_number }}"
+            },
+            {
+              "fieldId": "supplier",
+              "fieldValue": "={{ $json.supplier }}"
+            },
+            {
+              "fieldId": "invoice_date",
+              "fieldValue": "={{ $json.invoice_date }}"
+            },
+            {
+              "fieldId": "due_date",
+              "fieldValue": "={{ $json.due_date }}"
+            },
+            {
+              "fieldId": "tax_amount",
+              "fieldValue": "=\t{{ $json.total_amount }}"
+            },
+            {
+              "fieldId": "currency",
+              "fieldValue": "={{ $json.currency }}"
+            },
+            {
+              "fieldId": "tax_amount",
+              "fieldValue": "={{ $json.tax_amount }}"
+            },
+            {
+              "fieldId": "payment_status",
+              "fieldValue": "={{ $json.payment_status }}"
+            },
+            {
+              "fieldId": "validation_status",
+              "fieldValue": "={{ $json.validation_status }}"
+            },
+            {
+              "fieldId": "validation_errors",
+              "fieldValue": "={{ $json.validation_errors }}"
+            },
+            {
+              "fieldId": "requires_human_review",
+              "fieldValue": "={{ $json.requires_human_review }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1696,
+        -160
+      ],
+      "id": "8ff9669e-4a80-4b5f-bc62-5c5838514df3",
+      "name": "Save Valid Invoice",
+      "credentials": {
+        "supabaseApi": {
+          "id": "Ol7NxXqsKQlloPj8",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "tableId": "invoices"
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1696,
+        224
+      ],
+      "id": "582b68c3-0563-4fd7-bf5a-c09c98701425",
+      "name": "Save Invoice for Manual Review",
+      "credentials": {
+        "supabaseApi": {
+          "id": "Ol7NxXqsKQlloPj8",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{\n  {\n    \"success\": true,\n    \"message\": \"Invoice processed successfully\",\n    \"validation_status\": \"valid\",\n    \"invoice_number\": $(\"Validate Invoice Data.\").first().json.invoice_number\n  }\n}}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1920,
+        -160
+      ],
+      "id": "3f1a52d4-08d9-481c-8be6-c043fee40c09",
+      "name": "Save Valid Invoice1"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{\n  {\n    \"success\": true,\n    \"message\": \"Invoice received and queued for manual review\",\n    \"validation_status\": \"needs_review\",\n    \"validation_errors\": $(\"Validate Invoice Data.\").first().json.validation_errors\n  }\n}}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1920,
+        224
+      ],
+      "id": "1de96b9c-1e83-4697-a3c6-1252da48b50d",
+      "name": "Respond to Webhook"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "Clean & Normalize Invoice Text.",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean & Normalize Invoice Text.": {
+      "main": [
+        [
+          {
+            "node": "AI Invoice Data Extraction.",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Invoice Data Extraction.": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Invoice JSON.",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Invoice JSON.": {
+      "main": [
+        [
+          {
+            "node": "Validate Invoice Data.",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Invoice Data.": {
+      "main": [
+        [
+          {
+            "node": "Check Invoice Validation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Invoice Validation": {
+      "main": [
+        [
+          {
+            "node": "Save Valid Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save Invoice for Manual Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Valid Invoice": {
+      "main": [
+        [
+          {
+            "node": "Save Valid Invoice1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Invoice for Manual Review": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "bcf41f65-c7f1-43ca-a24a-92e7daedf332",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "172a0db975c2a3e5ba6f37a4058f12a10a25f7fcae46a3857435de7425aa8ab8"
+  },
+  "nodeGroups": [],
+  "id": "EUns6KRh6nnk1lLD",
+  "tags": []
+}
